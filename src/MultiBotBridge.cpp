@@ -44,6 +44,9 @@
 #include "ScriptMgr.h"
 #include "SharedDefines.h"
 #include "Spell.h"
+#if __has_include("SpellHistory.h")
+#include "SpellHistory.h"
+#endif
 #include "SpellMgr.h"
 #include "Trainer.h"
 #include "Unit.h"
@@ -110,6 +113,16 @@ concept PlayerbotConfigRenamed = requires { Config::Instance(); };
 // Follow the config-file key prefix of the Playerbots headers used at build time.
 char const* const kPlayerbotConfigPrefix =
     PlayerbotConfigRenamed<PlayerbotAIConfig> ? "Playerbots." : "AiPlayerbot.";
+
+bool HasOwnSpellCooldown(Player const* player, uint32 spellId)
+{
+#if __has_include("SpellHistory.h")
+    // Match the legacy spell-only query, including when detecting an item cast.
+    return player->GetSpellHistory()->HasCooldown(spellId, 0, /*ignoreCategoryCooldown=*/true);
+#else
+    return player->HasSpellCooldown(spellId);
+#endif
+}
 
 std::size_t constexpr kMaxBridgeWireLength = 255;
 std::size_t constexpr kMaxBridgePayloadLength = kMaxBridgeWireLength - 5;
@@ -2899,7 +2912,7 @@ std::string CastProfessionRecipeTarget(Player* bot, uint32 spellId, Item* target
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
         return "CHANNELING";
 
-    if (bot->HasSpellCooldown(spellId))
+    if (HasOwnSpellCooldown(bot, spellId))
         return "NOT_READY";
 
     if (!bot->IsStandState())
@@ -2991,7 +3004,7 @@ std::string CastProfessionRecipe(Player* bot, uint32 spellId)
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
         return "CHANNELING";
 
-    if (bot->HasSpellCooldown(spellId))
+    if (HasOwnSpellCooldown(bot, spellId))
         return "NOT_READY";
 
     if (!bot->IsStandState())
@@ -8872,7 +8885,7 @@ void RunInventoryItemUseCommand(
                                 {
                                     ObjectGuid const sourceGuid = sourceItem->GetGUID();
                                     uint32 const beforeCount = sourceItem->GetCount();
-                                    bool const hadCooldown = bot->HasSpellCooldown(spellId);
+                                    bool const hadCooldown = HasOwnSpellCooldown(bot, spellId);
 
                                     uint32 const targetMask =
                                         (spellInfo->Targets & TARGET_FLAG_UNIT) ? TARGET_FLAG_UNIT : TARGET_FLAG_NONE;
@@ -8887,7 +8900,7 @@ void RunInventoryItemUseCommand(
 
                                     Item* const sourceAfter = bot->GetItemByGuid(sourceGuid);
                                     bool const consumed = !sourceAfter || sourceAfter->GetCount() < beforeCount;
-                                    bool const cooldownStarted = !hadCooldown && bot->HasSpellCooldown(spellId);
+                                    bool const cooldownStarted = !hadCooldown && HasOwnSpellCooldown(bot, spellId);
                                     bool const castStarted = bot->IsNonMeleeSpellCast(false);
                                     used = consumed || cooldownStarted || castStarted;
                                     reason = used ? "OK" : "CAST_FAILED";
@@ -9562,7 +9575,7 @@ std::string ValidateEnchantTradeContext(Player* requester, Player* bot, uint32 s
         return "IN_FLIGHT";
     if (bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
         return "CHANNELING";
-    if (bot->HasSpellCooldown(spellId))
+    if (HasOwnSpellCooldown(bot, spellId))
         return "NOT_READY";
     if (!bot->IsStandState())
     {
@@ -15985,7 +15998,7 @@ bool ApplySpellbookCast(
         return false;
     }
 
-    if (bot->HasSpellCooldown(spellId))
+    if (HasOwnSpellCooldown(bot, spellId))
     {
         reason = "NOT_READY";
         return false;
